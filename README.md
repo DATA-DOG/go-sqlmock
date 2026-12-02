@@ -173,6 +173,20 @@ In order to customize the QueryMatcher, use the following:
 	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
 ```
 
+To match a single SQL statement literally with the default matcher, use
+`regexp.QuoteMeta` and anchor the expected expression. Keep the driver's
+placeholders in the SQL and pass the argument values to `WithArgs`:
+
+```go
+const query = "SELECT COUNT(*) FROM users WHERE id = $1"
+mock.ExpectQuery("^" + regexp.QuoteMeta(query) + "$").
+	WithArgs(7).
+	WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+```
+
+Here `$1` is part of the PostgreSQL query text. A `?` in its place describes
+different SQL. Both built-in matchers normalize whitespace before comparing.
+
 The query matcher can be fully customized based on user needs. **sqlmock** will not
 provide a standard sql parsing matchers, since various drivers may not follow the same SQL standard.
 

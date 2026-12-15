@@ -20,6 +20,7 @@ func (rs *rowSets) NextResultSet() error {
 	}
 
 	rs.pos++
+	rs.rowPos = 0
 	return nil
 }
 

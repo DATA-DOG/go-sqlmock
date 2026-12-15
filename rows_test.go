@@ -791,3 +791,61 @@ func ExampleRows_AddRows() {
 	// Output: scanned id: 1 and title: one
 	// scanned id: 2 and title: two
 }
+
+func TestRowsCanBeReturnedByMultipleExpectations(t *testing.T) {
+	db, mock, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	rows := NewRows([]string{"id"}).AddRow(1).AddRow(2)
+	other := NewRows([]string{"id"}).AddRow(3)
+
+	// The same Rows value is shared by every expectation below; each
+	// query must read it from the start, including as one of several
+	// result sets.
+	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectQuery("SELECT").WillReturnRows(rows)
+	mock.ExpectQuery("SELECT").WillReturnRows(rows, other)
+	mock.ExpectQuery("SELECT").WillReturnRows(rows, other)
+
+	for q := 0; q < 4; q++ {
+		rs, err := db.Query("SELECT")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int
+		for {
+			for rs.Next() {
+				var id int
+				if err := rs.Scan(&id); err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, id)
+			}
+			if !rs.NextResultSet() {
+				break
+			}
+		}
+		if err := rs.Close(); err != nil {
+			t.Fatal(err)
+		}
+		want := []int{1, 2}
+		if q >= 2 {
+			want = []int{1, 2, 3}
+		}
+		if len(got) != len(want) {
+			t.Fatalf("query %d got %v, want %v", q, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("query %d got %v, want %v", q, got, want)
+			}
+		}
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}

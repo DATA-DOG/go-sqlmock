@@ -26,8 +26,12 @@ var CSVColumnParser = func(s string) interface{} {
 type rowSets struct {
 	sets []*Rows
 	pos  int
-	ex   *ExpectedQuery
-	raw  [][]byte
+	// rowPos is the cursor within the current result set. It lives here,
+	// not on Rows, so the same Rows can be returned by more than one
+	// expectation and each query reads it from the start.
+	rowPos int
+	ex     *ExpectedQuery
+	raw    [][]byte
 }
 
 func (rs *rowSets) Columns() []string {
@@ -43,13 +47,13 @@ func (rs *rowSets) Close() error {
 // advances to next row
 func (rs *rowSets) Next(dest []driver.Value) error {
 	r := rs.sets[rs.pos]
-	r.pos++
+	rs.rowPos++
 	rs.invalidateRaw()
-	if r.pos > len(r.rows) {
+	if rs.rowPos > len(r.rows) {
 		return io.EOF // per interface spec
 	}
 
-	for i, col := range r.rows[r.pos-1] {
+	for i, col := range r.rows[rs.rowPos-1] {
 		if b, ok := rawBytes(col); ok {
 			rs.raw = append(rs.raw, b)
 			dest[i] = b
@@ -58,7 +62,7 @@ func (rs *rowSets) Next(dest []driver.Value) error {
 		dest[i] = col
 	}
 
-	return r.nextErr[r.pos-1]
+	return r.nextErr[rs.rowPos-1]
 }
 
 // transforms to debuggable printable string
@@ -123,7 +127,6 @@ type Rows struct {
 	cols      []string
 	def       []*Column
 	rows      [][]driver.Value
-	pos       int
 	nextErr   map[int]error
 	closeErr  error
 }

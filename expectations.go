@@ -134,8 +134,8 @@ func (e *ExpectedRollback) String() string {
 	return msg
 }
 
-// ExpectedQuery is used to manage *sql.DB.Query, *dql.DB.QueryRow, *sql.Tx.Query,
-// *sql.Tx.QueryRow, *sql.Stmt.Query or *sql.Stmt.QueryRow expectations.
+// ExpectedQuery manages Query and QueryRow expectations on sql.DB, sql.Tx and
+// sql.Stmt, including calls to QueryContext and QueryRowContext.
 // Returned by *Sqlmock.ExpectQuery.
 type ExpectedQuery struct {
 	queryBasedExpectation
@@ -190,7 +190,7 @@ func (e *ExpectedQuery) WillDelayFor(duration time.Duration) *ExpectedQuery {
 
 // String returns string representation
 func (e *ExpectedQuery) String() string {
-	msg := "ExpectedQuery => expecting Query, QueryContext or QueryRow which:"
+	msg := "ExpectedQuery => expecting Query, QueryContext, QueryRow or QueryRowContext which:"
 	msg += "\n  - matches sql: '" + e.expectSQL + "'"
 
 	if len(e.args) == 0 {
@@ -341,7 +341,8 @@ func (e *ExpectedPrepare) WillBeClosed() *ExpectedPrepare {
 	return e
 }
 
-// ExpectQuery allows to expect Query() or QueryRow() on this prepared statement.
+// ExpectQuery expects Query or QueryRow on this prepared statement, including
+// their context variants.
 // This method is convenient in order to prevent duplicating sql query string matching.
 func (e *ExpectedPrepare) ExpectQuery() *ExpectedQuery {
 	eq := &ExpectedQuery{}

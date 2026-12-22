@@ -36,8 +36,8 @@ type SqlmockCommon interface {
 	// statement to prevent repeating expectedSQL
 	ExpectPrepare(expectedSQL string) *ExpectedPrepare
 
-	// ExpectQuery expects Query() or QueryRow() to be called with expectedSQL query.
-	// the *ExpectedQuery allows to mock database response.
+	// ExpectQuery expects Query, QueryContext, QueryRow or QueryRowContext to be
+	// called with expectedSQL. Use the returned expectation to set the response.
 	ExpectQuery(expectedSQL string) *ExpectedQuery
 
 	// ExpectExec expects Exec() to be called with expectedSQL query.

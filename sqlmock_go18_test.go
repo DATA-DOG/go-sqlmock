@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -698,4 +699,26 @@ func TestPingExpectationsContextTimeout(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Errorf("expected Ping to return after context timeout, but it did not in a timely fashion")
 	}
+}
+
+func ExampleExpectedQuery_queryRowContext() {
+	db, mock, err := New(QueryMatcherOption(QueryMatcherEqual))
+	if err != nil {
+		panic(err)
+	}
+	defer db.Close()
+
+	const query = "SELECT name FROM users WHERE id IN (?, ?)"
+	mock.ExpectQuery(query).WithArgs(1, 2).
+		WillReturnRows(NewRows([]string{"name"}).AddRow("Alice"))
+
+	var name string
+	if err := db.QueryRowContext(context.Background(), query, 1, 2).Scan(&name); err != nil {
+		panic(err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		panic(err)
+	}
+	fmt.Println(name)
+	// Output: Alice
 }

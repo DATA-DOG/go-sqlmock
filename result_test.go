@@ -10,12 +10,24 @@ var mock = &sqlmock{}
 
 func ExampleNewErrorResult() {
 	db, mock, _ := New()
+	defer db.Close()
 	result := NewErrorResult(fmt.Errorf("some error"))
 	mock.ExpectExec("^INSERT (.+)").WillReturnResult(result)
-	res, _ := db.Exec("INSERT something")
-	_, err := res.LastInsertId()
-	fmt.Println(err)
-	// Output: some error
+	res, err := db.Exec("INSERT something")
+	fmt.Println("Exec:", err)
+	_, err = res.LastInsertId()
+	fmt.Println("LastInsertId:", err)
+	_, err = res.RowsAffected()
+	fmt.Println("RowsAffected:", err)
+
+	mock.ExpectExec("^INSERT (.+)").WillReturnError(fmt.Errorf("exec error"))
+	_, err = db.Exec("INSERT something")
+	fmt.Println("Exec:", err)
+	// Output:
+	// Exec: <nil>
+	// LastInsertId: some error
+	// RowsAffected: some error
+	// Exec: exec error
 }
 
 func ExampleNewResult() {

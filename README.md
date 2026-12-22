@@ -216,6 +216,28 @@ func TestAnyTimeArgument(t *testing.T) {
 
 It only asserts that argument is of `time.Time` type.
 
+## Returning PostgreSQL text arrays
+
+If your application uses [lib/pq's `Array` helper](https://pkg.go.dev/github.com/lib/pq#Array),
+pass `pq.Array(want)` to `AddRow` and scan the column into `pq.Array(&got)`.
+The first supplies the PostgreSQL array value; the second decodes it into a
+Go slice. Scanning directly into `&got` does not decode a PostgreSQL array.
+No custom value converter is needed for this example.
+
+```go
+const query = "SELECT tags FROM posts"
+want := []string{"go", "sql,mock"}
+mock.ExpectQuery(query).WillReturnRows(mock.NewRows([]string{"tags"}).AddRow(pq.Array(want)))
+
+var got []string
+if err := db.QueryRow(query).Scan(pq.Array(&got)); err != nil {
+	t.Fatal(err)
+}
+if !reflect.DeepEqual(got, want) {
+	t.Fatalf("got %q, want %q", got, want)
+}
+```
+
 ## Run tests
 
     go test -race

@@ -22,8 +22,9 @@ func NewResult(lastInsertID int64, rowsAffected int64) driver.Result {
 	}
 }
 
-// NewErrorResult creates a new sql driver Result
-// which returns an error given for both interface methods
+// NewErrorResult creates a sql driver Result that returns err from both
+// LastInsertId and RowsAffected. Exec still succeeds when this result is passed
+// to WillReturnResult. To simulate an Exec failure, use ExpectedExec.WillReturnError.
 func NewErrorResult(err error) driver.Result {
 	return &result{
 		err: err,

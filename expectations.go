@@ -294,9 +294,9 @@ func (e *ExpectedExec) String() string {
 }
 
 // WillReturnResult arranges for an expected Exec() to return a particular
-// result, there is sqlmock.NewResult(lastInsertID int64, affectedRows int64) method
-// to build a corresponding result. Or if actions needs to be tested against errors
-// sqlmock.NewErrorResult(err error) to return a given error.
+// result. Use NewResult to provide the last insert ID and affected row count,
+// or NewErrorResult to make the result's LastInsertId and RowsAffected methods
+// return an error. To make Exec itself return an error, use WillReturnError.
 func (e *ExpectedExec) WillReturnResult(result driver.Result) *ExpectedExec {
 	e.result = result
 	return e

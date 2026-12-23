@@ -17,6 +17,15 @@ func isRegexpSyntaxError(err error) bool {
 	return errors.As(err, &syntaxErr)
 }
 
+// describeMatchError names the malformed expected SQL when err comes from
+// an invalid regular expression. Any other err is returned unchanged.
+func describeMatchError(expectedSQL string, err error) error {
+	if !isRegexpSyntaxError(err) {
+		return err
+	}
+	return fmt.Errorf("invalid expected SQL regular expression %q: %v", expectedSQL, err)
+}
+
 // strip out new lines and trim spaces
 func stripQuery(q string) (s string) {
 	return strings.TrimSpace(re.ReplaceAllString(q, " "))

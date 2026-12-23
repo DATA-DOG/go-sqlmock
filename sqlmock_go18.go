@@ -199,6 +199,7 @@ func (c *sqlmock) Query(query string, args []driver.Value) (driver.Rows, error) 
 func (c *sqlmock) query(query string, args []driver.NamedValue) (*ExpectedQuery, error) {
 	var expected *ExpectedQuery
 	var fulfilled int
+	var invalid error // first malformed expected SQL seen
 	var ok bool
 	for _, next := range c.expected {
 		next.Lock()
@@ -218,8 +219,8 @@ func (c *sqlmock) query(query string, args []driver.NamedValue) (*ExpectedQuery,
 		if qr, ok := next.(*ExpectedQuery); ok {
 			if err := c.queryMatcher.Match(qr.expectSQL, query); err != nil {
 				next.Unlock()
-				if isRegexpSyntaxError(err) {
-					return nil, fmt.Errorf("Query: invalid expected SQL regular expression %q: %v", qr.expectSQL, err)
+				if invalid == nil && isRegexpSyntaxError(err) {
+					invalid = describeMatchError(qr.expectSQL, err)
 				}
 				continue
 			}
@@ -236,16 +237,16 @@ func (c *sqlmock) query(query string, args []driver.NamedValue) (*ExpectedQuery,
 		if fulfilled == len(c.expected) {
 			msg = "all expectations were already fulfilled, " + msg
 		}
+		if invalid != nil {
+			return nil, fmt.Errorf(msg+": %v", query, args, invalid)
+		}
 		return nil, fmt.Errorf(msg, query, args)
 	}
 
 	defer expected.Unlock()
 
 	if err := c.queryMatcher.Match(expected.expectSQL, query); err != nil {
-		if isRegexpSyntaxError(err) {
-			return nil, fmt.Errorf("Query: invalid expected SQL regular expression %q: %v", expected.expectSQL, err)
-		}
-		return nil, fmt.Errorf("Query: %v", err)
+		return nil, fmt.Errorf("Query: %v", describeMatchError(expected.expectSQL, err))
 	}
 
 	if err := expected.argsMatches(args); err != nil {
@@ -288,6 +289,7 @@ func (c *sqlmock) Exec(query string, args []driver.Value) (driver.Result, error)
 func (c *sqlmock) exec(query string, args []driver.NamedValue) (*ExpectedExec, error) {
 	var expected *ExpectedExec
 	var fulfilled int
+	var invalid error // first malformed expected SQL seen
 	var ok bool
 	for _, next := range c.expected {
 		next.Lock()
@@ -307,8 +309,8 @@ func (c *sqlmock) exec(query string, args []driver.NamedValue) (*ExpectedExec, e
 		if exec, ok := next.(*ExpectedExec); ok {
 			if err := c.queryMatcher.Match(exec.expectSQL, query); err != nil {
 				next.Unlock()
-				if isRegexpSyntaxError(err) {
-					return nil, fmt.Errorf("ExecQuery: invalid expected SQL regular expression %q: %v", exec.expectSQL, err)
+				if invalid == nil && isRegexpSyntaxError(err) {
+					invalid = describeMatchError(exec.expectSQL, err)
 				}
 				continue
 			}
@@ -325,15 +327,15 @@ func (c *sqlmock) exec(query string, args []driver.NamedValue) (*ExpectedExec, e
 		if fulfilled == len(c.expected) {
 			msg = "all expectations were already fulfilled, " + msg
 		}
+		if invalid != nil {
+			return nil, fmt.Errorf(msg+": %v", query, args, invalid)
+		}
 		return nil, fmt.Errorf(msg, query, args)
 	}
 	defer expected.Unlock()
 
 	if err := c.queryMatcher.Match(expected.expectSQL, query); err != nil {
-		if isRegexpSyntaxError(err) {
-			return nil, fmt.Errorf("ExecQuery: invalid expected SQL regular expression %q: %v", expected.expectSQL, err)
-		}
-		return nil, fmt.Errorf("ExecQuery: %v", err)
+		return nil, fmt.Errorf("ExecQuery: %v", describeMatchError(expected.expectSQL, err))
 	}
 
 	if err := expected.argsMatches(args); err != nil {

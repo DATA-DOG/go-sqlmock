@@ -294,6 +294,7 @@ func (c *sqlmock) Prepare(query string) (driver.Stmt, error) {
 func (c *sqlmock) prepare(query string) (*ExpectedPrepare, error) {
 	var expected *ExpectedPrepare
 	var fulfilled int
+	var invalid error // first malformed expected SQL seen
 	var ok bool
 
 	for _, next := range c.expected {
@@ -314,9 +315,13 @@ func (c *sqlmock) prepare(query string) (*ExpectedPrepare, error) {
 		}
 
 		if pr, ok := next.(*ExpectedPrepare); ok {
-			if err := c.queryMatcher.Match(pr.expectSQL, query); err == nil {
+			err := c.queryMatcher.Match(pr.expectSQL, query)
+			if err == nil {
 				expected = pr
 				break
+			}
+			if invalid == nil && isRegexpSyntaxError(err) {
+				invalid = describeMatchError(pr.expectSQL, err)
 			}
 		}
 		next.Unlock()
@@ -327,11 +332,14 @@ func (c *sqlmock) prepare(query string) (*ExpectedPrepare, error) {
 		if fulfilled == len(c.expected) {
 			msg = "all expectations were already fulfilled, " + msg
 		}
+		if invalid != nil {
+			return nil, fmt.Errorf(msg+": %v", query, invalid)
+		}
 		return nil, fmt.Errorf(msg, query)
 	}
 	defer expected.Unlock()
 	if err := c.queryMatcher.Match(expected.expectSQL, query); err != nil {
-		return nil, fmt.Errorf("Prepare: %v", err)
+		return nil, fmt.Errorf("Prepare: %v", describeMatchError(expected.expectSQL, err))
 	}
 
 	expected.triggered = true

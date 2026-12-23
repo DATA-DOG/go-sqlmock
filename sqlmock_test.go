@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -1176,6 +1177,113 @@ func TestNewRows(t *testing.T) {
 	r := mock.NewRows(columns)
 	if len(r.cols) != len(columns) || r.cols[0] != columns[0] || r.cols[1] != columns[1] {
 		t.Errorf("expecting to create a row with columns %v, actual columns are %v", r.cols, columns)
+	}
+}
+
+func TestQueryReportsInvalidExpectedRegexp(t *testing.T) {
+	db, mock, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	mock.ExpectQuery("SELECT (")
+	_, err = db.Query("SELECT 1")
+	if err == nil {
+		t.Fatal("expected an error for an invalid expected SQL regular expression")
+	}
+	if !strings.Contains(err.Error(), "invalid expected SQL regular expression") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestExecReportsInvalidExpectedRegexp(t *testing.T) {
+	db, mock, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	mock.ExpectExec("UPDATE (")
+	_, err = db.Exec("UPDATE t SET x = 1")
+	if err == nil {
+		t.Fatal("expected an error for an invalid expected SQL regular expression")
+	}
+	if !strings.Contains(err.Error(), "invalid expected SQL regular expression") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestPrepareReportsInvalidExpectedRegexp(t *testing.T) {
+	db, mock, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	mock.ExpectPrepare("SELECT (")
+	_, err = db.Prepare("SELECT 1")
+	if err == nil {
+		t.Fatal("expected an error for an invalid expected SQL regular expression")
+	}
+	if !strings.Contains(err.Error(), "invalid expected SQL regular expression") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestUnorderedReportsInvalidExpectedRegexp(t *testing.T) {
+	calls := map[string]func(*sql.DB, Sqlmock) error{
+		"Query": func(db *sql.DB, mock Sqlmock) error {
+			mock.ExpectQuery("SELECT (")
+			_, err := db.Query("SELECT 1")
+			return err
+		},
+		"Exec": func(db *sql.DB, mock Sqlmock) error {
+			mock.ExpectExec("SELECT (")
+			_, err := db.Exec("SELECT 1")
+			return err
+		},
+		"Prepare": func(db *sql.DB, mock Sqlmock) error {
+			mock.ExpectPrepare("SELECT (")
+			_, err := db.Prepare("SELECT 1")
+			return err
+		},
+	}
+	for name, call := range calls {
+		db, mock, err := New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		mock.MatchExpectationsInOrder(false)
+
+		err = call(db, mock)
+		if err == nil || !strings.Contains(err.Error(), "invalid expected SQL regular expression") {
+			t.Errorf("%s: unexpected error: %v", name, err)
+		}
+	}
+}
+
+func TestUnorderedMatchesPastInvalidExpectedRegexp(t *testing.T) {
+	db, mock, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	mock.MatchExpectationsInOrder(false)
+
+	mock.ExpectQuery("SELECT (")
+	mock.ExpectQuery("SELECT 1").WillReturnRows(NewRows([]string{"n"}))
+	mock.ExpectExec("UPDATE (")
+	mock.ExpectExec("UPDATE t").WillReturnResult(NewResult(0, 1))
+
+	rows, err := db.Query("SELECT 1")
+	if err != nil {
+		t.Fatalf("a matching expectation should still be found: %v", err)
+	}
+	rows.Close()
+	if _, err := db.Exec("UPDATE t SET x = 1"); err != nil {
+		t.Fatalf("a matching expectation should still be found: %v", err)
 	}
 }
 

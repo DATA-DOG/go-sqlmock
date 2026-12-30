@@ -14,6 +14,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
+	"sync/atomic"
 	"time"
 )
 
@@ -96,6 +97,29 @@ type sqlmock struct {
 	monitorPings bool
 
 	expected []expectation
+	first    uintptr // index of the first possibly unfulfilled expectation
+}
+
+// lockPending returns a locked expectation, or nil if it was already met.
+func (c *sqlmock) lockPending(i, fulfilled int) expectation {
+	next := c.expected[i]
+	next.Lock()
+	if !next.fulfilled() {
+		return next
+	}
+	next.Unlock()
+
+	// A gap in unordered mode means later matches cannot advance the
+	// prefix. Avoid contending on the cursor for every such match.
+	if i == fulfilled {
+		atomic.CompareAndSwapUintptr(&c.first, uintptr(i), uintptr(i+1))
+	}
+	return nil
+}
+
+// Keep the whole slice for row and statement checks in ExpectationsWereMet.
+func (c *sqlmock) fulfilledPrefix() int {
+	return int(atomic.LoadUintptr(&c.first))
 }
 
 func (c *sqlmock) open(options []SqlMockOption) (*sql.DB, Sqlmock, error) {
@@ -151,12 +175,11 @@ func (c *sqlmock) Close() error {
 	}
 
 	var expected *ExpectedClose
-	var fulfilled int
+	fulfilled := c.fulfilledPrefix()
 	var ok bool
-	for _, next := range c.expected {
-		next.Lock()
-		if next.fulfilled() {
-			next.Unlock()
+	for i := fulfilled; i < len(c.expected); i++ {
+		next := c.lockPending(i, fulfilled)
+		if next == nil {
 			fulfilled++
 			continue
 		}
@@ -227,11 +250,10 @@ func (c *sqlmock) Begin() (driver.Tx, error) {
 func (c *sqlmock) begin(opts driver.TxOptions) (*ExpectedBegin, error) {
 	var expected *ExpectedBegin
 	var ok bool
-	var fulfilled int
-	for _, next := range c.expected {
-		next.Lock()
-		if next.fulfilled() {
-			next.Unlock()
+	fulfilled := c.fulfilledPrefix()
+	for i := fulfilled; i < len(c.expected); i++ {
+		next := c.lockPending(i, fulfilled)
+		if next == nil {
 			fulfilled++
 			continue
 		}
@@ -293,13 +315,12 @@ func (c *sqlmock) Prepare(query string) (driver.Stmt, error) {
 
 func (c *sqlmock) prepare(query string) (*ExpectedPrepare, error) {
 	var expected *ExpectedPrepare
-	var fulfilled int
+	fulfilled := c.fulfilledPrefix()
 	var ok bool
 
-	for _, next := range c.expected {
-		next.Lock()
-		if next.fulfilled() {
-			next.Unlock()
+	for i := fulfilled; i < len(c.expected); i++ {
+		next := c.lockPending(i, fulfilled)
+		if next == nil {
 			fulfilled++
 			continue
 		}
@@ -367,12 +388,11 @@ func (c *sqlmock) ExpectRollback() *ExpectedRollback {
 // Commit meets http://golang.org/pkg/database/sql/driver/#Tx
 func (c *sqlmock) Commit() error {
 	var expected *ExpectedCommit
-	var fulfilled int
+	fulfilled := c.fulfilledPrefix()
 	var ok bool
-	for _, next := range c.expected {
-		next.Lock()
-		if next.fulfilled() {
-			next.Unlock()
+	for i := fulfilled; i < len(c.expected); i++ {
+		next := c.lockPending(i, fulfilled)
+		if next == nil {
 			fulfilled++
 			continue
 		}
@@ -402,12 +422,11 @@ func (c *sqlmock) Commit() error {
 // Rollback meets http://golang.org/pkg/database/sql/driver/#Tx
 func (c *sqlmock) Rollback() error {
 	var expected *ExpectedRollback
-	var fulfilled int
+	fulfilled := c.fulfilledPrefix()
 	var ok bool
-	for _, next := range c.expected {
-		next.Lock()
-		if next.fulfilled() {
-			next.Unlock()
+	for i := fulfilled; i < len(c.expected); i++ {
+		next := c.lockPending(i, fulfilled)
+		if next == nil {
 			fulfilled++
 			continue
 		}

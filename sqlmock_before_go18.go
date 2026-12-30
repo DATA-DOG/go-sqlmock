@@ -1,3 +1,4 @@
+//go:build !go1.8
 // +build !go1.8
 
 package sqlmock
@@ -49,12 +50,11 @@ func (c *sqlmock) Query(query string, args []driver.Value) (driver.Rows, error) 
 
 func (c *sqlmock) query(query string, args []namedValue) (*ExpectedQuery, error) {
 	var expected *ExpectedQuery
-	var fulfilled int
+	fulfilled := c.fulfilledPrefix()
 	var ok bool
-	for _, next := range c.expected {
-		next.Lock()
-		if next.fulfilled() {
-			next.Unlock()
+	for i := fulfilled; i < len(c.expected); i++ {
+		next := c.lockPending(i, fulfilled)
+		if next == nil {
 			fulfilled++
 			continue
 		}
@@ -131,12 +131,11 @@ func (c *sqlmock) Exec(query string, args []driver.Value) (driver.Result, error)
 
 func (c *sqlmock) exec(query string, args []namedValue) (*ExpectedExec, error) {
 	var expected *ExpectedExec
-	var fulfilled int
+	fulfilled := c.fulfilledPrefix()
 	var ok bool
-	for _, next := range c.expected {
-		next.Lock()
-		if next.fulfilled() {
-			next.Unlock()
+	for i := fulfilled; i < len(c.expected); i++ {
+		next := c.lockPending(i, fulfilled)
+		if next == nil {
 			fulfilled++
 			continue
 		}

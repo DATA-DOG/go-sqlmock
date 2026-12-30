@@ -121,12 +121,11 @@ func (c *sqlmock) Ping(ctx context.Context) error {
 
 func (c *sqlmock) ping() (*ExpectedPing, error) {
 	var expected *ExpectedPing
-	var fulfilled int
+	fulfilled := c.fulfilledPrefix()
 	var ok bool
-	for _, next := range c.expected {
-		next.Lock()
-		if next.fulfilled() {
-			next.Unlock()
+	for i := fulfilled; i < len(c.expected); i++ {
+		next := c.lockPending(i, fulfilled)
+		if next == nil {
 			fulfilled++
 			continue
 		}
@@ -198,12 +197,11 @@ func (c *sqlmock) Query(query string, args []driver.Value) (driver.Rows, error) 
 
 func (c *sqlmock) query(query string, args []driver.NamedValue) (*ExpectedQuery, error) {
 	var expected *ExpectedQuery
-	var fulfilled int
+	fulfilled := c.fulfilledPrefix()
 	var ok bool
-	for _, next := range c.expected {
-		next.Lock()
-		if next.fulfilled() {
-			next.Unlock()
+	for i := fulfilled; i < len(c.expected); i++ {
+		next := c.lockPending(i, fulfilled)
+		if next == nil {
 			fulfilled++
 			continue
 		}
@@ -281,12 +279,11 @@ func (c *sqlmock) Exec(query string, args []driver.Value) (driver.Result, error)
 
 func (c *sqlmock) exec(query string, args []driver.NamedValue) (*ExpectedExec, error) {
 	var expected *ExpectedExec
-	var fulfilled int
+	fulfilled := c.fulfilledPrefix()
 	var ok bool
-	for _, next := range c.expected {
-		next.Lock()
-		if next.fulfilled() {
-			next.Unlock()
+	for i := fulfilled; i < len(c.expected); i++ {
+		next := c.lockPending(i, fulfilled)
+		if next == nil {
 			fulfilled++
 			continue
 		}
